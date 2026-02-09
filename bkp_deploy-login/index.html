@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboards - Área Técnica</title>
+
+    <link rel="stylesheet" href="index.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <!-- MSAL (Microsoft Authentication Library) -->
+    <script type="text/javascript" src="https://alcdn.msauth.net/browser/2.35.0/js/msal-browser.min.js"></script>
+
+    <style>
+      #auth-status { margin-top: 12px; display: none; }
+      #auth-status p { margin: 8px 0; }
+      .success-msg { color: #28a745; font-weight: 600; margin: 10px 0; }
+      .btn-now { background-color: #005a9e; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px; font-family: 'Inter', sans-serif; }
+      .btn-now:hover { background-color: #004a87; }
+	  
+		.btn-now { 
+        background-color: #005a9e; 
+        color: white; 
+        border: none; 
+        padding: 12px 24px; 
+        border-radius: 6px; 
+        cursor: pointer; 
+        font-family: 'Inter', sans-serif; 
+        font-size: 16px;
+        font-weight: 500;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+      .btn-now:hover { 
+        background-color: #004a87; 
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #005a9e 0%, #0078d4 100%);
+      }	  
+	  
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <div class="side-panel">
+            <h1>Dashboards</h1>
+            <h2>Área Técnica</h2>
+            <p>Departamento de mobilidade urbana</p>
+        </div>
+
+        <div class="signin-panel">
+          <h2>Bem-vindo!</h2>
+          <div id="login-prompt">
+            <p>Clique <button class="btn-enter" onclick="startApp()">aqui</button> para acessar o sistema.</p>
+          </div>
+
+          <div id="auth-status">
+            <p>Logado como: <strong><span id="username"></span></strong></p>
+            <div id="redirect-area"></div>
+            <button class="btn-enter" type="button" onclick="signOut()" style="margin-top:15px;">Sair</button>
+          </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script src="var.js"></script>
+
+    <script>
+      const msalConfig = {
+        auth: {
+          clientId: "71eadc39-293c-45e0-b8be-101a8a8f4a9f",
+          authority: "https://login.microsoftonline.com/423aedb9-da1f-4bab-b1a9-20f25b01a7fc",
+          redirectUri: window.location.origin
+        },
+        cache: {
+          cacheLocation: "localStorage",
+          storeAuthStateInCookie: false
+        }
+      };
+
+      const msalInstance = new msal.PublicClientApplication(msalConfig);
+      const loginScopes = ["User.Read"];
+      let redirectTimer;
+
+		function showRedirectUI() {
+        const redirectArea = document.getElementById("redirect-area");
+        const loginPrompt = document.getElementById("login-prompt");
+        
+        if (loginPrompt) loginPrompt.style.display = "none";
+        
+        redirectArea.innerHTML = `
+          <p class="success-msg">Login realizado com sucesso!</p>
+          <p style="margin-bottom: 15px;">Escolha uma opção:</p>
+          
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+            <button class="btn-now btn-primary" onclick="goToApp()">
+              <span style="font-size: 20px; vertical-align: middle;">📊</span>
+              Acessar Dashboards
+            </button>
+          </div>
+          
+          <p style="margin-top: 20px; font-size: 0.9em; color: #666;">
+            Redirecionamento automático em <span id="countdown">5</span> segundos...
+          </p>
+        `;
+
+        // Contador regressivo
+        let seconds = 5;
+        const countdownEl = document.getElementById("countdown");
+        const countdownInterval = setInterval(() => {
+          seconds--;
+          if (countdownEl) countdownEl.innerText = seconds;
+          if (seconds <= 0) clearInterval(countdownInterval);
+        }, 1000);
+
+        redirectTimer = setTimeout(goToApp, 5000);
+      }
+
+      function goToApp() {
+        clearTimeout(redirectTimer);
+        window.location.href = "app.html";
+      }
+
+      function setAuthUI(account) {
+        const statusEl = document.getElementById("auth-status");
+        const usernameEl = document.getElementById("username");
+        if (account) {
+          if (usernameEl) usernameEl.innerText = account.name || account.username;
+          if (statusEl) statusEl.style.display = "block";
+        } else {
+          if (statusEl) statusEl.style.display = "none";
+        }
+      }
+
+      async function ensureAuth() {
+        let account = msalInstance.getAllAccounts()[0];
+        if (!account) {
+          const loginResponse = await msalInstance.loginPopup({ scopes: loginScopes });
+          account = loginResponse.account;
+          setAuthUI(account);
+          showRedirectUI();
+          return null;
+        }
+        setAuthUI(account);
+        return account;
+      }
+
+      async function checkLoginOnLoad() {
+        const account = msalInstance.getAllAccounts()[0];
+        if (account) {
+          setAuthUI(account);
+          showRedirectUI();
+        }
+      }
+
+      async function signOut() {
+        const account = msalInstance.getAllAccounts()[0];
+        await msalInstance.logoutPopup({ account: account || undefined });
+        location.reload();
+      }
+
+      window.startApp = async function() {
+        try {
+          const auth = await ensureAuth();
+          if (auth) showRedirectUI();
+        } catch (err) {
+          alert("Erro Microsoft: " + (err.errorMessage || err.message));
+        }
+      };
+
+      checkLoginOnLoad();
+    </script>
+</body>
+</html>
